@@ -1,0 +1,29 @@
+# ---- Core API ----
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+
+# ---- PDF processing ----
+PyMuPDF==1.25.1
+
+# ---- Embeddings + vector store ----
+sentence-transformers==3.3.1
+faiss-cpu==1.9.0.post1
+numpy==1.26.4
+
+# ---- LLM framework + AWS ----
+langchain==0.3.14
+langchain-aws==0.2.10
+boto3==1.35.90
+
+# ---- Machine Learning extension ----
+scikit-learn==1.6.0
+pandas==2.2.3
+joblib==1.4.2
+
+# ---- Testing ----
+pytest==8.3.4
+httpx==0.28.1

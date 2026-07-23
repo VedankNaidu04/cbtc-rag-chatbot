@@ -1,0 +1,277 @@
+================================================================================
+ CBTC KNOWLEDGE ASSISTANT  -  RUN INSTRUCTIONS (Phase 1)
+================================================================================
+ Retrieval-Augmented Generation (RAG) over CBTC technical PDFs.
+
+ PHASE 1 SETUP (chosen):
+   - Storage : LOCAL filesystem (NO S3, so it does NOT burn AWS credits)
+   - Database: SQLite (local file, no install, no username/password)
+   - LLM     : AWS Bedrock (the ONLY paid AWS service we use)
+
+ Context: user has an AWS account (India), located in India.
+ Follow the steps top to bottom the first time.
+================================================================================
+
+
+================================================================================
+ STEP 0 : CHECK WHAT ALREADY EXISTS ON YOUR MACHINE
+================================================================================
+ Open PowerShell in the project folder first:
+     cd D:\ALL_Projects\PYTHON_AI_RAG_project
+
+ (a) Check Python (need 3.12):
+        py --version
+     or:
+        python --version
+     Expected: Python 3.12.x
+     If missing -> install from https://www.python.org/downloads/
+     During install, TICK "Add Python to PATH".
+
+ (b) Check pip:
+        py -m pip --version
+
+ (c) Check you have an AWS account:
+        You said YES (Indian AWS account). Good - needed only for Bedrock (LLM).
+
+ (d) SQLite? -> NOTHING TO CHECK OR INSTALL.
+        SQLite is BUILT INTO Python. There is no server, no username, no
+        password. Our app auto-creates the database file data/metadata.db
+        on first run. (See STEP 2 for details.)
+
+ (e) (Optional) Git, only if you plan to clone/push:
+        git --version
+
+
+================================================================================
+ STEP 1 : AWS SETUP (Bedrock model access + access keys)
+================================================================================
+ We only need AWS for the LLM (Bedrock). Do this once.
+
+ 1.1  Sign in to the AWS Console:  https://console.aws.amazon.com/
+
+ 1.2  Choose your region (top-right region selector):
+        - Recommended for India: "Asia Pacific (Mumbai) ap-south-1"
+        - If a model you want is NOT available in Mumbai, use
+          "US East (N. Virginia) us-east-1" which has the widest model choice.
+        Whatever you pick, it MUST match AWS_REGION in your .env (STEP 5).
+
+ 1.3  Open the Bedrock service:
+        Console -> search "Bedrock" -> open Amazon Bedrock.
+
+ 1.4  Enable model access:
+        Bedrock left menu -> "Model access" -> "Manage model access"
+        -> tick the model(s) you want (e.g. Anthropic Claude / Meta Llama /
+           Mistral) -> Save/Request access.
+        Wait until status shows "Access granted" (usually quick).
+
+ 1.5  Note the exact Model ID (you will paste it into .env):
+        In Bedrock -> "Model catalog"/"Base models", copy the Model ID, e.g.
+          anthropic.claude-3-5-sonnet-20240620-v1:0
+        IMPORTANT (very common in India/Mumbai): many models are only served
+        through a "cross-region inference profile". If you later get an error
+        like "on-demand throughput isn't supported", use the profile id with a
+        regional prefix instead, e.g.:
+          apac.anthropic.claude-3-5-sonnet-20240620-v1:0   (Asia Pacific)
+          us.anthropic.claude-3-5-sonnet-20240620-v1:0     (US)
+
+ 1.6  Create access keys (so the app can call Bedrock):
+        Console -> IAM -> Users -> your user -> "Security credentials"
+        -> "Create access key" -> choose "Application running outside AWS"
+        -> copy the Access Key ID and Secret Access Key (shown ONCE).
+        Minimum permission the user needs:  bedrock:InvokeModel
+        (S3 permissions are NOT needed in Phase 1 since we use local storage.)
+
+ 1.7  Keep these 3 values for STEP 5:
+        AWS_REGION            (e.g. ap-south-1)
+        AWS_ACCESS_KEY_ID
+        AWS_SECRET_ACCESS_KEY
+
+
+================================================================================
+ STEP 2 : DATABASE (SQLite) - NO INSTALL, NO PASSWORD
+================================================================================
+ We use SQLite. There is NOTHING to install and NO id/password to set.
+
+ Why: SQLite is an embedded database that ships inside Python. Our app opens
+ a single local file as the database. On first run the app automatically:
+     - creates  data/metadata.db
+     - creates the tables (documents, chunks)
+
+ So for STEP 2 you literally do nothing. It "just works" when you run the app.
+
+ (Optional) If you want to VISUALLY browse the database later:
+     - Download "DB Browser for SQLite" (free): https://sqlitebrowser.org/dl/
+     - Open the file data/metadata.db with it to view tables/rows.
+   This viewer is optional and is NOT required to run the project.
+
+
+================================================================================
+ STEP 3 : CREATE & ACTIVATE A VIRTUAL ENVIRONMENT (Python 3.12)
+================================================================================
+ In the project folder:
+
+     py -m venv .venv
+     .\.venv\Scripts\Activate.ps1
+
+ If PowerShell blocks the activation script, run this ONCE then retry:
+     Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+
+ Success = your prompt now starts with (.venv).
+
+
+================================================================================
+ STEP 4 : INSTALL DEPENDENCIES
+================================================================================
+     py -m pip install --upgrade pip
+     pip install -r requirements.txt
+
+ Installs FastAPI, PyMuPDF, sentence-transformers, FAISS, LangChain (Bedrock),
+ boto3, scikit-learn, pytest, etc. First install can take a few minutes.
+
+
+================================================================================
+ STEP 5 : CONFIGURE .env
+================================================================================
+ Copy the template:
+     Copy-Item .env.example .env
+
+ Open .env and set:
+
+     AWS_REGION=ap-south-1                 (or us-east-1 - must match STEP 1.2)
+     AWS_ACCESS_KEY_ID=<your key>
+     AWS_SECRET_ACCESS_KEY=<your secret>
+
+     STORAGE_BACKEND=local                 (keep "local" - no S3, no charges)
+
+     BEDROCK_MODEL_ID=anthropic.claude-3-5-sonnet-20240620-v1:0
+        (or the inference-profile id from STEP 1.5, e.g.
+         apac.anthropic.claude-3-5-sonnet-20240620-v1:0)
+
+ Notes:
+   - STORAGE_BACKEND=local means uploaded PDFs are saved to data/pdfs/.
+   - S3_BUCKET can be ignored while STORAGE_BACKEND=local.
+   - Never commit your real .env (it is already in .gitignore).
+
+
+================================================================================
+ STEP 6 : (OPTIONAL) VERIFY WITH TESTS
+================================================================================
+ Runs fully OFFLINE (storage forced to local; embeddings + Bedrock mocked):
+     pytest
+ Expected: all tests pass. Confirms wiring without needing AWS/internet.
+
+
+================================================================================
+ STEP 7 : (OPTIONAL) TRAIN THE PREDICTIVE-MAINTENANCE MODEL
+================================================================================
+ Needed only if you want POST /predict-maintenance:
+     py -m ml.train_maintenance
+   - Uses ml/data/ai4i2020.csv if present, else a synthetic dataset (offline).
+   - Produces ml/maintenance_model.joblib
+
+
+================================================================================
+ STEP 8 : START THE API SERVER
+================================================================================
+     uvicorn app.main:app --reload
+
+ On startup it configures logging and creates the SQLite DB automatically.
+ Open the interactive docs in your browser:
+     http://localhost:8000/docs
+ Stop the server with Ctrl + C.
+
+
+================================================================================
+ STEP 9 : USE THE API
+================================================================================
+ Easiest: use Swagger UI at http://localhost:8000/docs
+ (pick an endpoint -> "Try it out" -> fill values -> Execute).
+
+ Or curl from another terminal:
+
+ Health:
+     curl.exe http://localhost:8000/health
+
+ Upload a PDF (ingest):
+     curl.exe -F "file=@An_Introductory_Handbook_on_CBTC.pdf" http://localhost:8000/upload
+
+ Ask a question (grounded answer + citations):
+     curl.exe -X POST http://localhost:8000/chat ^
+       -H "Content-Type: application/json" ^
+       -d "{\"question\": \"What is Automatic Train Protection?\"}"
+
+ List documents:
+     curl.exe http://localhost:8000/documents
+
+ Delete a document:
+     curl.exe -X DELETE http://localhost:8000/documents/<document_id>
+
+ Predictive maintenance (after STEP 7):
+     curl.exe -X POST http://localhost:8000/predict-maintenance ^
+       -H "Content-Type: application/json" ^
+       -d "{\"air_temperature_k\":298,\"process_temperature_k\":306,\"rotational_speed_rpm\":1600,\"torque_nm\":30,\"tool_wear_min\":10}"
+
+
+================================================================================
+ STEP 10 : WHERE YOUR DATA LIVES (all local, created automatically)
+================================================================================
+   data/pdfs/                  uploaded PDFs (STORAGE_BACKEND=local)
+   data/faiss/                 FAISS vector index + metadata.json
+   data/metadata.db            SQLite database (documents, chunks)
+   ml/maintenance_model.joblib trained ML model
+
+ Reset everything: stop the server and delete the data/ folder (and the
+ model file). They are recreated on next use.
+
+ Move to another PC and keep your ingested docs: copy the whole data/ folder
+ along with the code.
+
+
+================================================================================
+ QUICK FIRST-RUN SUMMARY
+================================================================================
+   0) py --version                      (confirm Python 3.12)
+   1) AWS: enable Bedrock model + get access keys
+   2) SQLite: nothing to do
+   3) py -m venv .venv ; .\.venv\Scripts\Activate.ps1
+   4) pip install -r requirements.txt
+   5) Copy-Item .env.example .env  ->  fill AWS keys + region, keep local storage
+   6) (optional) pytest
+   7) (optional) py -m ml.train_maintenance
+   8) uvicorn app.main:app --reload   ->  http://localhost:8000/docs
+   9) /upload a PDF, then /chat a question
+
+
+================================================================================
+ TROUBLESHOOTING
+================================================================================
+ * "Activate.ps1 cannot be loaded":
+       Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+
+ * ModuleNotFoundError:
+       Activate the venv, then: pip install -r requirements.txt
+
+ * Bedrock AccessDenied / model not found:
+       - Enable model access in Bedrock console for your region (STEP 1.4).
+       - AWS_REGION in .env must match that region.
+
+ * "on-demand throughput isn't supported":
+       Use the inference-profile id (prefix apac. for Mumbai, us. for US).
+
+ * Slow first request:
+       The embedding model downloads once (~90 MB) and is then cached.
+
+ * Reminder: In Phase 1 the ONLY thing that spends AWS credits is Bedrock
+   (calls made by /chat). Uploading, storing, indexing and the database are
+   all 100% local and free.
+
+
+================================================================================
+ PHASE 2 (LATER - NOT NOW)
+================================================================================
+ Docker, AWS EC2 deployment, optional S3 storage, and optional PostgreSQL are
+ planned for Phase 2 and are intentionally NOT part of these Phase 1 steps.
+
+================================================================================
+ END OF RUN INSTRUCTIONS
+================================================================================
